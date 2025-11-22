@@ -3,189 +3,275 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>10m Geofence Google Form</title>
+<title>10m Geofenced Google Form</title>
+
 <style>
-  body { font-family: Arial, sans-serif; padding: 20px; text-align: center; }
-  #formContainer { display: none; margin-top: 20px; }
-  #message { font-weight: bold; color: red; margin-bottom: 10px; }
-  #distance { margin-bottom: 20px; color: blue; font-weight: bold; }
-  iframe { width: 100%; height: 600px; border: 1px solid #ccc; }
-  button { margin-top: 10px; padding: 8px 15px; font-size: 16px; }
-  #qr { margin-top: 20px; }
-  #proximityContainer {
-    position: relative;
-    width: 150px;
-    height: 150px;
-    margin: 0 auto 20px auto;
-  }
-  #proximityCircle {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: lightgray;
-    position: absolute;
-    top: 0; left: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: bold;
-    font-size: 18px;
-    color: white;
-  }
-  #proximityFill {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    clip: rect(0px, 150px, 150px, 75px);
-    transform: rotate(0deg);
-    position: absolute;
-    top: 0; left: 0;
-    z-index: -1;
-    transition: transform 0.3s, background 0.3s;
-  }
+    body {
+        font-family: Arial, sans-serif;
+        padding: 15px;
+        text-align: center;
+        background: #f7f7f7;
+    }
+
+    h2 { margin-bottom: 10px; }
+
+    #message { font-size: 18px; margin-bottom: 8px; font-weight: bold; }
+    #distance { font-size: 16px; margin-bottom: 8px; color: #0047ab; font-weight: bold; }
+
+    #proximityContainer {
+        margin: 20px auto;
+        width: 150px;
+        height: 150px;
+        position: relative;
+    }
+
+    #proximityCircle {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: #ddd;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        font-weight: bold;
+        color: white;
+        position: absolute;
+        top: 0; left: 0;
+    }
+
+    #proximityFill {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        clip-path: inset(0 0 0 50%);
+        background: red;
+        position: absolute;
+        top: 0; left: 0;
+        transform: rotate(0deg);
+        transition: 0.3s ease;
+        z-index: -1;
+    }
+
+    iframe {
+        width: 100%;
+        height: 600px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+    }
+
+    #formContainer { display: none; margin-top: 20px; }
+
+    #retryBtn {
+        display: none;
+        padding: 10px 20px;
+        background: #333;
+        color: white;
+        font-size: 16px;
+        border: none;
+        border-radius: 6px;
+        margin-top: 10px;
+    }
+
+    #gpsStrength, #accuracyMeter, #spoofAlert {
+        font-weight: bold;
+        margin: 5px 0;
+    }
+
+    #spoofAlert {
+        display: none;
+        color: red;
+        font-size: 18px;
+    }
+
+    @keyframes pulse {
+        0% { transform: scale(1); }
+        50% { transform: scale(1.04); }
+        100% { transform: scale(1); }
+    }
 </style>
 </head>
 <body>
 
-<h2>Google Form Access</h2>
-<p id="message">Checking your location...</p>
+<h2>Google Form - Geofenced Access</h2>
+
+<p id="message">Checking your location…</p>
 <p id="distance"></p>
 
+<p id="gpsStrength" style="color: purple;">GPS Strength: Checking…</p>
+<p id="accuracyMeter" style="color: brown;">Accuracy: --</p>
+<p id="spoofAlert">⚠ Fake GPS Detected! Access Blocked.</p>
+
 <div id="proximityContainer">
-  <div id="proximityFill"></div>
-  <div id="proximityCircle">0%</div>
+    <div id="proximityFill"></div>
+    <div id="proximityCircle">0%</div>
 </div>
 
-<button id="retryBtn" style="display:none;">Try Again</button>
+<button id="retryBtn">Try Again</button>
 
-<div id="formContainer">
-  <iframe id="form" 
-    src="https://docs.google.com/forms/d/e/1FAIpQLSeLi6rBSMcIp0b08-YIJM3RdP7TPjgnjR15RLnzTji1Vg9a_A/viewform?usp=header" 
-    allowfullscreen>
-  </iframe>
-  <p>If the form does not load above, click <a href="https://docs.google.com/forms/d/e/1FAIpQLSeLi6rBSMcIp0b08-YIJM3RdP7TPjgnjR15RLnzTji1Vg9a_A/viewform?usp=header" target="_blank">here</a> to open it in a new tab.</p>
-</div>
-
-<div id="qr">
-  <h3>Scan this QR to open this page on your phone:</h3>
-  <img id="qrImage" src="" alt="QR Code">
-</div>
+<div id="formContainer"></div>
 
 <script>
-const allowedLat = 25.144911;
-const allowedLng = 75.862353;
-const allowedRadius = 10; // 10 meters
+/* ==============================
+        CONFIG
+============================== */
+const geofences = [
+    { lat: 25.144911, lng: 75.862353, radius: 10 }
+];
 
-const messageEl = document.getElementById('message');
-const distanceEl = document.getElementById('distance');
-const formContainer = document.getElementById('formContainer');
-const retryBtn = document.getElementById('retryBtn');
-const proximityFill = document.getElementById('proximityFill');
-const proximityCircle = document.getElementById('proximityCircle');
+const messageEl = document.getElementById("message");
+const distanceEl = document.getElementById("distance");
+const retryBtn = document.getElementById("retryBtn");
+const formContainer = document.getElementById("formContainer");
 
-let watchId;
-let insideGeofence = false;
+const proximityFill = document.getElementById("proximityFill");
+const proximityCircle = document.getElementById("proximityCircle");
 
-// Haversine formula
+const gpsStrength = document.getElementById("gpsStrength");
+const accuracyMeter = document.getElementById("accuracyMeter");
+const spoofAlert = document.getElementById("spoofAlert");
+
+let lastLat = null, lastLng = null;
+
+/* ==============================
+       UTILITY FUNCTIONS
+============================== */
 function distance(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const R = 6371000;
+    const dLat = (lat2-lat1) * Math.PI/180;
+    const dLon = (lon2-lon1) * Math.PI/180;
+    const a = Math.sin(dLat/2)**2 +
+              Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180) *
+              Math.sin(dLon/2)**2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 
-// QR code generation
-const qrImage = document.getElementById('qrImage');
-const pageURL = window.location.href;
-qrImage.src = `https://chart.googleapis.com/chart?chs=200x200&cht=qr&chl=${encodeURIComponent(pageURL)}`;
-
-// Custom message
-function getMessage(d) {
-  if (d <= allowedRadius) return "You are within the allowed area. You can fill the form now.";
-  if (d <= allowedRadius + 5) return `Almost there! Only ${(allowedRadius + 5 - d).toFixed(1)} meters to enter.`;
-  if (d <= allowedRadius + 20) return `Getting closer. You are ${d.toFixed(1)} meters away.`;
-  return `You are too far. ${d.toFixed(1)} meters away from the allowed area.`;
+function setGPSStrength(acc){
+    if(acc <= 10) gpsStrength.textContent = "GPS Strength: Excellent";
+    else if(acc <= 20) gpsStrength.textContent = "GPS Strength: Good";
+    else if(acc <= 40) gpsStrength.textContent = "GPS Strength: Fair";
+    else if(acc <= 80) gpsStrength.textContent = "GPS Strength: Weak";
+    else gpsStrength.textContent = "GPS Strength: Very Weak";
 }
 
-// Update proximity indicator with color
-function updateProximity(d) {
-  let percent = Math.max(0, Math.min(100, ((allowedRadius - d)/allowedRadius)*100));
-  percent = percent.toFixed(0);
-  proximityCircle.textContent = `${percent}%`;
-
-  let deg = (percent/100)*360;
-  proximityFill.style.transform = `rotate(${deg}deg)`;
-
-  // Color coding
-  if (d <= allowedRadius) {
-    proximityFill.style.background = 'green';
-  } else if (d <= allowedRadius + 20) {
-    proximityFill.style.background = 'orange';
-  } else {
-    proximityFill.style.background = 'red';
-  }
+function detectFakeGPS(pos){
+    if(pos.coords.accuracy > 100) return true;
+    if(pos.coords.altitude === null || pos.coords.altitude === 0) return true;
+    return false;
 }
 
-// Preload beep sound
-const beep = new Audio("https://www.soundjay.com/buttons/sounds/button-16.mp3");
-beep.volume = 0.3;
+function smooth(newVal, oldVal){
+    if(oldVal === null) return newVal;
+    return (newVal * 0.6) + (oldVal * 0.4);
+}
 
-// Handle position updates
-function handlePosition(pos) {
-  const userLat = pos.coords.latitude;
-  const userLng = pos.coords.longitude;
-  const d = distance(userLat, userLng, allowedLat, allowedLng);
+function checkGeofences(lat, lng){
+    let inside = false;
+    let best = Infinity;
 
-  distanceEl.textContent = `Distance from allowed location: ${d.toFixed(2)} meters`;
-  messageEl.textContent = getMessage(d);
-  updateProximity(d);
+    geofences.forEach(f => {
+        const d = distance(lat, lng, f.lat, f.lng);
+        if(d < best) best = d;
+        if(d <= f.radius) inside = true;
+    });
 
-  if (d <= allowedRadius) {
-    formContainer.style.display = "block";
+    return { inside, best };
+}
 
-    // Trigger vibration & audio only once per entry
-    if (!insideGeofence) {
-      insideGeofence = true;
+/* ==============================
+       PROXIMITY UI
+============================== */
+function updateProximityUI(d){
+    const radius = geofences[0].radius;
+    let percent = Math.max(0, Math.min(100, ((radius - d)/radius)*100));
+    percent = percent.toFixed(0);
 
-      if (navigator.vibrate) navigator.vibrate(300);
-      beep.currentTime = 0;
-      beep.play().catch(err => console.log("Audio play failed:", err));
+    proximityCircle.textContent = percent + "%";
+    proximityFill.style.transform = `rotate(${(percent/100)*360}deg)`;
+
+    if(d <= radius){
+        proximityFill.style.background = "green";
+        proximityCircle.classList.add("pulse");
+    } else if(d <= radius + 20){
+        proximityFill.style.background = "orange";
+        proximityCircle.classList.remove("pulse");
+    } else {
+        proximityFill.style.background = "red";
+        proximityCircle.classList.remove("pulse");
     }
-  } else {
-    formContainer.style.display = "none";
-    insideGeofence = false;
-  }
 }
 
-// Start monitoring geofence
-function startMonitoring() {
-  messageEl.textContent = "Checking your location...";
-  distanceEl.textContent = "";
-  retryBtn.style.display = "none";
+/* ==============================
+       FORM UNLOCK
+============================== */
+function unlockForm(){
+    if(formContainer.innerHTML === ""){
+        const iframe = document.createElement("iframe");
+        iframe.src = "https://docs.google.com/forms/d/e/1FAIpQLSeLi6rBSMcIp0b08-YIJM3RdP7TPjgnjR15RLnzTji1Vg9a_A/viewform?usp=header";
+        formContainer.appendChild(iframe);
+    }
+    formContainer.style.display = "block";
+}
 
-  if (navigator.geolocation) {
-    watchId = navigator.geolocation.watchPosition(
-      handlePosition,
-      (err) => {
-        console.error(err);
-        messageEl.textContent = "Location access denied or unavailable.";
-        retryBtn.style.display = "inline-block";
+/* ==============================
+       HANDLE GPS UPDATE
+============================== */
+function handlePosition(pos){
+    let lat = smooth(pos.coords.latitude, lastLat);
+    let lng = smooth(pos.coords.longitude, lastLng);
+
+    lastLat = lat;
+    lastLng = lng;
+
+    let acc = pos.coords.accuracy;
+    accuracyMeter.textContent = `Accuracy: ±${acc.toFixed(1)}m`;
+    setGPSStrength(acc);
+
+    if(detectFakeGPS(pos)){
+        spoofAlert.style.display = "block";
         formContainer.style.display = "none";
-      },
-      { enableHighAccuracy: true, maximumAge:0, timeout:10000 }
-    );
-  } else {
-    messageEl.textContent = "Geolocation not supported by your browser.";
-    retryBtn.style.display = "inline-block";
-    formContainer.style.display = "none";
-  }
+        return;
+    } else {
+        spoofAlert.style.display = "none";
+    }
+
+    const geo = checkGeofences(lat, lng);
+    distanceEl.textContent = `Distance: ${geo.best.toFixed(1)}m`;
+
+    updateProximityUI(geo.best);
+
+    if(geo.inside){
+        unlockForm();
+    } else {
+        formContainer.style.display = "none";
+    }
 }
 
-// Retry button
-retryBtn.addEventListener('click', startMonitoring);
+/* ==============================
+      MONITOR SYSTEM
+============================== */
+function startMonitoring(){
+    messageEl.textContent = "Checking location…";
+    retryBtn.style.display = "none";
 
-// Initial monitoring
+    navigator.geolocation.watchPosition(
+        handlePosition,
+        () => {
+            messageEl.textContent = "Turn ON GPS & Location.";
+            retryBtn.style.display = "block";
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+    );
+
+    setInterval(() => {
+        navigator.geolocation.getCurrentPosition(
+            handlePosition, ()=>{},
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
+        );
+    }, 3000);
+}
+
+retryBtn.addEventListener("click", startMonitoring);
 startMonitoring();
 </script>
 
