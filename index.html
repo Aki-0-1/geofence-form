@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>10m Geofence Google Form</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; text-align: center; }
+  #formContainer { display: none; margin-top: 20px; }
+  #message { font-weight: bold; color: red; margin-bottom: 10px; }
+  #distance { margin-bottom: 20px; color: blue; font-weight: bold; }
+  iframe { width: 100%; height: 600px; border: 1px solid #ccc; }
+  button { margin-top: 10px; padding: 8px 15px; font-size: 16px; }
+  #qr { margin-top: 20px; }
+  #proximityContainer {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin: 0 auto 20px auto;
+  }
+  #proximityCircle {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: lightgray;
+    position: absolute;
+    top: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 18px;
+    color: white;
+  }
+  #proximityFill {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    clip: rect(0px, 150px, 150px, 75px);
+    transform: rotate(0deg);
+    position: absolute;
+    top: 0; left: 0;
+    z-index: -1;
+    transition: transform 0.3s, background 0.3s;
+  }
+</style>
+</head>
+<body>
+
+<h2>Google Form Access</h2>
+<p id="message">Checking your location...</p>
+<p id="distance"></p>
+
+<div id="proximityContainer">
+  <div id="proximityFill"></div>
+  <div id="proximityCircle">0%</div>
+</div>
+
+<button id="retryBtn" style="display:none;">Try Again</button>
+
+<div id="formContainer">
+  <iframe id="form" 
+    src="https://docs.google.com/forms/d/e/1FAIpQLSeLi6rBSMcIp0b08-YIJM3RdP7TPjgnjR15RLnzTji1Vg9a_A/viewform?usp=header" 
+    allowfullscreen>
+  </iframe>
+  <p>If the form does not load above, click <a href="https://docs.google.com/forms/d/e/1FAIpQLSeLi6rBSMcIp0b08-YIJM3RdP7TPjgnjR15RLnzTji1Vg9a_A/viewform?usp=header" target="_blank">here</a> to open it in a new tab.</p>
+</div>
+
+<div id="qr">
+  <h3>Scan this QR to open this page on your phone:</h3>
+  <img id="qrImage" src="" alt="QR Code">
+</div>
+
+<script>
+const allowedLat = 25.144911;
+const allowedLng = 75.862353;
+const allowedRadius = 10; // 10 meters
+
+const messageEl = document.getElementById('message');
+const distanceEl = document.getElementById('distance');
+const formContainer = document.getElementById('formContainer');
+const retryBtn = document.getElementById('retryBtn');
+const proximityFill = document.getElementById('proximityFill');
+const proximityCircle = document.getElementById('proximityCircle');
+
+let watchId;
+let insideGeofence = false;
+
+// Haversine formula
+function distance(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// QR code generation
+const qrImage = document.getElementById('qrImage');
+const pageURL = window.location.href;
+qrImage.src = `https://chart.googleapis.com/chart?chs=200x200&cht=qr&chl=${encodeURIComponent(pageURL)}`;
+
+// Custom message
+function getMessage(d) {
+  if (d <= allowedRadius) return "You are within the allowed area. You can fill the form now.";
+  if (d <= allowedRadius + 5) return `Almost there! Only ${(allowedRadius + 5 - d).toFixed(1)} meters to enter.`;
+  if (d <= allowedRadius + 20) return `Getting closer. You are ${d.toFixed(1)} meters away.`;
+  return `You are too far. ${d.toFixed(1)} meters away from the allowed area.`;
+}
+
+// Update proximity indicator with color
+function updateProximity(d) {
+  let percent = Math.max(0, Math.min(100, ((allowedRadius - d)/allowedRadius)*100));
+  percent = percent.toFixed(0);
+  proximityCircle.textContent = `${percent}%`;
+
+  let deg = (percent/100)*360;
+  proximityFill.style.transform = `rotate(${deg}deg)`;
+
+  // Color coding
+  if (d <= allowedRadius) {
+    proximityFill.style.background = 'green';
+  } else if (d <= allowedRadius + 20) {
+    proximityFill.style.background = 'orange';
+  } else {
+    proximityFill.style.background = 'red';
+  }
+}
+
+// Preload beep sound
+const beep = new Audio("https://www.soundjay.com/buttons/sounds/button-16.mp3");
+beep.volume = 0.3;
+
+// Handle position updates
+function handlePosition(pos) {
+  const userLat = pos.coords.latitude;
+  const userLng = pos.coords.longitude;
+  const d = distance(userLat, userLng, allowedLat, allowedLng);
+
+  distanceEl.textContent = `Distance from allowed location: ${d.toFixed(2)} meters`;
+  messageEl.textContent = getMessage(d);
+  updateProximity(d);
+
+  if (d <= allowedRadius) {
+    formContainer.style.display = "block";
+
+    // Trigger vibration & audio only once per entry
+    if (!insideGeofence) {
+      insideGeofence = true;
+
+      if (navigator.vibrate) navigator.vibrate(300);
+      beep.currentTime = 0;
+      beep.play().catch(err => console.log("Audio play failed:", err));
+    }
+  } else {
+    formContainer.style.display = "none";
+    insideGeofence = false;
+  }
+}
+
+// Start monitoring geofence
+function startMonitoring() {
+  messageEl.textContent = "Checking your location...";
+  distanceEl.textContent = "";
+  retryBtn.style.display = "none";
+
+  if (navigator.geolocation) {
+    watchId = navigator.geolocation.watchPosition(
+      handlePosition,
+      (err) => {
+        console.error(err);
+        messageEl.textContent = "Location access denied or unavailable.";
+        retryBtn.style.display = "inline-block";
+        formContainer.style.display = "none";
+      },
+      { enableHighAccuracy: true, maximumAge:0, timeout:10000 }
+    );
+  } else {
+    messageEl.textContent = "Geolocation not supported by your browser.";
+    retryBtn.style.display = "inline-block";
+    formContainer.style.display = "none";
+  }
+}
+
+// Retry button
+retryBtn.addEventListener('click', startMonitoring);
+
+// Initial monitoring
+startMonitoring();
+</script>
+
+</body>
+</html>
